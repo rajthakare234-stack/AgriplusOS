@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriSense Pro — Smart Agriculture Monitoring & Control</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for LCD/Metrics -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- Tone.js for subtle buzzer simulation audio -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#0b1120',
+            panel: '#111827',
+            panelborder: '#1f2937',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #0b1120;
+      color: #f3f4f6;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Physical 16x2 Green/Blue Backlit LCD Effect */
+    .lcd-screen {
+      background: linear-gradient(180deg, #164e63 0%, #0e3a4a 100%);
+      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.6), 0 0 12px rgba(6, 182, 212, 0.15);
+      border: 4px solid #334155;
+      color: #cffafe;
+      text-shadow: 0 0 6px rgba(103, 232, 249, 0.55);
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.08em;
+    }
+    /* Subtle pulsing dot */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 0.9; }
+      100% { transform: scale(2.0); opacity: 0; }
+    }
+    .pulse-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: currentColor;
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    /* Buzzer alert shake */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-3px); }
+      40%, 80% { transform: translateX(3px); }
+    }
+    .buzzer-active {
+      animation: shake 0.3s ease-in-out infinite;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    /* Range slider styling */
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10b981;
+      cursor: pointer;
+      border: 2px solid #0b1120;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Notification Container (Replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Connection Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-lg bg-emerald-500/15 text-emerald-400">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </div>
+          <h2 class="text-lg font-bold text-white">Hardware & Connection Settings</h2>
+        </div>
+        <button id="close-settings-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-800/70 border border-slate-700/80">
+          <div>
+            <p class="text-sm font-semibold text-white">Demo / Simulation Mode</p>
+            <p class="text-xs text-slate-400">Run live simulated sensors, camera & SMS alerts without hardware.</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="cfg-demo-mode" class="sr-only peer" checked>
+            <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">ESP32-CAM IP Address</label>
+          <input type="text" id="cfg-cam-ip" placeholder="e.g., 192.168.1.50" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono" />
+          <p class="text-[11px] text-slate-500 mt-1">Uses <code class="text-slate-300">/stream</code>, <code class="text-slate-300">/capture</code>, <code class="text-slate-300">/servo</code> & <code class="text-slate-300">/alert</code></p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Main ESP32 IP or Supabase Endpoint URL</label>
+          <input type="text" id="cfg-esp-url" placeholder="e.g., http://192.168.1.40 or https://xyz.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">SMS Alert Phone Number (SIM800L Display)</label>
+          <input type="text" id="cfg-phone" value="+91 98765 43210" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500 font-mono" />
+        </div>
+      </div>
+      <div class="px-6 py-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-end gap-3">
+        <button id="cancel-settings-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Cancel</button>
+        <button id="save-settings-btn" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30 transition">Save Configuration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recording Preview Modal -->
+  <div id="preview-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span id="preview-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase">TAG</span>
+          <span id="preview-time" class="text-xs text-slate-400 font-mono"></span>
+        </div>
+        <button id="close-preview-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4">
+        <img id="preview-img" src="" alt="Recorded Snapshot" class="w-full h-auto max-h-96 object-contain rounded-xl bg-black border border-slate-800" />
+        <p id="preview-note" class="mt-3 text-sm text-slate-300"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/40 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07-6.07l-.7.7M6.34 17.66l-.7.7m12.02 0l-.7-.7M6.34 6.34l-.7-.7M12 7a5 5 0 100 10 5 5 0 000-10z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white flex items-center gap-2">
+            AgriSense Pro
+            <span id="mode-pill" class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">Demo Mode</span>
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-400">Smart Irrigation, Fertigation & ESP32-CAM Security Hub</p>
+        </div>
+      </div>
+
+      <!-- Status & Actions -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Online Indicator -->
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/80 text-xs font-medium">
+          <span class="relative flex h-2.5 w-2.5 text-emerald-400 pulse-dot">
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+          </span>
+          <span id="system-status-text" class="text-emerald-300">System Online</span>
+        </div>
+
+        <!-- Power Toggle Status -->
+        <button id="power-toggle-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs font-semibold text-emerald-400 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9"/></svg>
+          <span id="power-status-label">12V Rail: ON</span>
+        </button>
+
+        <!-- Emergency Stop -->
+        <button id="emergency-stop-btn" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-900/30 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+          E-STOP
+        </button>
+
+        <!-- Settings Button -->
+        <button id="open-settings-btn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition" title="Connection Settings">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Row 1: Live Sensor Monitoring Cards + 16x2 LCD Widget -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- Soil Moisture -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Soil Moisture</span>
+          <span id="soil-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400">Optimal</span>
+        </div>
+        <div class="my-3 flex items-baseline gap-1.5">
+          <span id="val-soil" class="text-3xl font-extrabold text-white font-mono">54</span>
+          <span class="text-sm font-semibold text-slate-400">%</span>
+        </div>
+        <div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="bar-soil" class="h-full rounded-full bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500 transition-all duration-500" style="width: 54%;"></div>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1.5">Capacitive v1.2 • GPIO 34</p>
+        </div>
+      </div>
+
+      <!-- Temperature & Humidity -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Temp & Humidity</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400">DHT22</span>
+        </div>
+        <div class="my-3 flex items-baseline justify-between">
+          <div>
+            <span id="val-temp" class="text-3xl font-extrabold text-white font-mono">28.4</span>
+            <span class="text-sm font-semibold text-amber-400">°C</span>
+          </div>
+          <div class="text-right">
+            <span id="val-hum" class="text-xl font-bold text-sky-300 font-mono">62</span>
+            <span class="text-xs font-semibold text-slate-400">% RH</span>
+          </div>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="bar-temp" class="h-full rounded-full bg-amber-500 transition-all duration-500" style="width: 56%;"></div>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1.5">Data Pin • GPIO 4</p>
+      </div>
+
+      <!-- Water Flow Sensor -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Water Flow</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-sky-500/15 text-sky-400">YF-S201</span>
+        </div>
+        <div class="my-3 flex items-baseline justify-between">
+          <div>
+            <span id="val-flow" class="text-3xl font-extrabold text-white font-mono">0.0</span>
+            <span class="text-xs font-semibold text-sky-400">L/min</span>
+          </div>
+          <div class="text-right">
+            <span id="val-total-liters" class="text-lg font-bold text-slate-200 font-mono">12.4</span>
+            <span class="text-[11px] font-semibold text-slate-400">L</span>
+          </div>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="bar-flow" class="h-full rounded-full bg-sky-500 transition-all duration-500" style="width: 0%;"></div>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1.5">Total Used • GPIO 27</p>
+      </div>
+
+      <!-- Rain Sensor -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rain Status</span>
+          <button id="toggle-rain-sim" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Test Rain</button>
+        </div>
+        <div class="my-2 flex items-center gap-3">
+          <div id="rain-icon-box" class="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+            <svg id="rain-icon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07-6.07l-.7.7M6.34 17.66l-.7.7m12.02 0l-.7-.7M6.34 6.34l-.7-.7M12 7a5 5 0 100 10 5 5 0 000-10z"/></svg>
+          </div>
+          <div>
+            <p id="val-rain" class="text-xl font-extrabold text-white">Clear</p>
+            <p id="rain-subtext" class="text-[11px] text-slate-400">Auto-irrigation ready</p>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1.5">Rain Drop Sensor • GPIO 35</p>
+      </div>
+
+      <!-- 16x2 I2C LCD Live Preview -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">16x2 I2C LCD</span>
+          <span class="text-[10px] font-mono text-cyan-400">0x27</span>
+        </div>
+        <div class="lcd-screen rounded-xl px-3 py-3 text-sm sm:text-[15px] leading-relaxed select-none overflow-hidden">
+          <div id="lcd-line-1" class="whitespace-pre font-bold">Moist:54%  DRY  </div>
+          <div id="lcd-line-2" class="whitespace-pre font-bold">T:28.4C F:0.0L/m</div>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">SDA: GPIO 21 • SCL: GPIO 22</p>
+      </div>
+    </section>
+
+    <!-- Row 2: Live ESP32-CAM Feed + Actuator & Pump Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: ESP32-CAM Live Viewport & Servo Control (7 cols) -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="relative flex h-2.5 w-2.5 text-rose-500 pulse-dot">
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+            </span>
+            <h2 class="text-base font-bold text-white">ESP32-CAM Live Monitor</h2>
+            <span id="cam-source-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">SIMULATED</span>
+          </div>
+          <span id="cam-servo-readout" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">Pan: 90°</span>
+        </div>
+
+        <!-- Viewport -->
+        <div class="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner">
+          <!-- Simulated Canvas (Fallback when Demo Mode or offline) -->
+          <canvas id="cam-canvas" class="w-full h-full block"></canvas>
+          <!-- Real MJPEG Stream Image (Hidden in Demo Mode) -->
+          <img id="cam-stream-img" src="" alt="ESP32-CAM Stream" class="hidden w-full h-full object-cover" />
+
+          <!-- Overlay Detection Banner -->
+          <div id="detection-banner" class="hidden absolute top-3 left-3 right-3 flex items-center justify-between px-3.5 py-2 rounded-xl bg-rose-600/90 backdrop-blur-sm text-white text-xs font-bold shadow-lg">
+            <span id="detection-banner-text">ALERT: Person Detected! Farm Light Turned ON.</span>
+            <span class="font-mono text-[10px] bg-black/30 px-2 py-0.5 rounded">RECORDED</span>
+          </div>
+
+          <!-- Corner Overlay Info -->
+          <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-slate-200/90 drop-shadow pointer-events-none">
+            <span id="cam-timestamp">--:--:--</span>
+            <span id="cam-light-overlay" class="px-2 py-0.5 rounded bg-black/60 text-amber-300 hidden">LIGHT: ON</span>
+          </div>
+        </div>
+
+        <!-- SG90 Pan Servo Slider -->
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div class="flex-1">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-semibold text-slate-300">SG90 Pan Servo (0° – 180°)</span>
+              <span id="servo-angle-label" class="font-mono text-emerald-400 font-bold">90°</span>
+            </div>
+            <input type="range" id="servo-slider" min="0" max="180" value="90" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer" />
+          </div>
+          <label class="flex items-center gap-2.5 cursor-pointer shrink-0 bg-slate-900 px-3 py-2 rounded-xl border border-slate-800">
+            <input type="checkbox" id="auto-pan-toggle" class="sr-only peer" checked>
+            <div class="relative w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition peer-checked:after:translate-x-4"></div>
+            <span class="text-xs font-semibold text-slate-300">Auto-Pan</span>
+          </label>
+        </div>
+
+        <!-- Action / Simulation Buttons -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button id="btn-capture" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition active:scale-95">
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Snapshot
+          </button>
+          <button id="btn-sim-person" class="px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>🚶</span> Person Alert
+          </button>
+          <button id="btn-sim-animal" class="px-3 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-semibold text-rose-300 flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>🐄</span> Animal Alert
+          </button>
+          <button id="btn-sim-disease" class="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>🍃</span> Scan Leaf
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Actuator & Pump Controls (5 cols) -->
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between gap-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-white">Actuator & Pump Controls</h2>
+            <p class="text-xs text-slate-400">Relay outputs + SIM800L SMS confirmations</p>
+          </div>
+          <!-- Auto / Manual Mode Switch -->
+          <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button id="mode-auto-btn" class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white transition">AUTO</button>
+            <button id="mode-manual-btn" class="px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">MANUAL</button>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Water Pump Card -->
+          <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div id="water-pump-icon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-bold text-white flex items-center gap-2">
+                  Water Pump (12V)
+                  <span id="water-pump-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">OFF</span>
+                </p>
+                <p class="text-[11px] text-slate-400">GPIO 25 • SMS Alert Enabled</p>
+              </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggle-water-pump" class="sr-only peer">
+              <div class="w-12 h-6 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition peer-checked:after:translate-x-6"></div>
+            </label>
+          </div>
+
+          <!-- Fertilizer Pump Card -->
+          <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div id="fert-pump-icon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-bold text-white flex items-center gap-2">
+                  Fertilizer Pump
+                  <span id="fert-pump-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">OFF</span>
+                </p>
+                <p class="text-[11px] text-slate-400">GPIO 26 • Auto Schedule & SMS</p>
+              </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggle-fert-pump" class="sr-only peer">
+              <div class="w-12 h-6 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition peer-checked:after:translate-x-6"></div>
+            </label>
+          </div>
+
+          <!-- 12V Farm Light Card -->
+          <div id="light-card" class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3 transition-colors">
+            <div class="flex items-center gap-3">
+              <div id="light-icon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-bold text-white flex items-center gap-2">
+                  12V Farm Light
+                  <span id="light-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">OFF</span>
+                </p>
+                <p id="light-reason" class="text-[11px] text-slate-400">GPIO 32 • Auto-ON on Person Detect</p>
+              </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggle-light" class="sr-only peer">
+              <div class="w-12 h-6 bg-slate-700 rounded-full peer peer-checked:bg-amber-400 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition peer-checked:after:translate-x-6"></div>
+            </label>
+          </div>
+
+          <!-- Buzzer Test -->
+          <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span id="buzzer-icon" class="text-lg">🔔</span>
+              <div>
+                <p class="text-sm font-semibold text-white">Security Buzzer</p>
+                <p class="text-[11px] text-slate-400">GPIO 33 • Audible intruder alarm</p>
+              </div>
+            </div>
+            <button id="btn-test-buzzer" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition active:scale-95">Test Beep</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 3: Tabbed Section (Recordings & SMS Logs | Plant Disease Diagnostics) -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
+      <!-- Tabs -->
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-800 bg-slate-950/40">
+        <div class="flex items-center gap-2">
+          <button data-tab="recordings" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white transition">
+            Intrusion Recordings & SMS Log
+          </button>
+          <button data-tab="disease" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition">
+            Plant Disease Diagnostics & Library
+          </button>
+        </div>
+        <span class="text-xs text-slate-400 font-mono" id="storage-counter">Saved: 0 entries</span>
+      </div>
+
+      <!-- TAB 1: Recordings & SMS Log -->
+      <div id="tab-recordings" class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left: Saved Recordings Gallery (7 cols) -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Saved Farm Recordings</h3>
+            <div class="flex items-center gap-1.5" id="rec-filters">
+              <button data-filter="all" class="filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-700 text-white">All</button>
+              <button data-filter="person" class="filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 hover:text-white">Person</button>
+              <button data-filter="animal" class="filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 hover:text-white">Animal</button>
+              <button data-filter="disease" class="filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 hover:text-white">Disease</button>
+            </div>
+          </div>
+
+          <div id="recordings-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Right: Live SIM800L SMS Log (5 cols) -->
+        <div class="lg:col-span-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">SIM800L SMS Alert Log</h3>
+            <button id="clear-sms-btn" class="text-[11px] text-slate-400 hover:text-rose-400 transition">Clear Log</button>
+          </div>
+          <div id="sms-log-list" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Plant Disease Diagnostics & Library -->
+      <div id="tab-disease" class="hidden p-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Latest Scan Result (5 cols) -->
+        <div class="lg:col-span-5 bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Latest Leaf Scan</h3>
+            <span id="disease-confidence" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400">94% Confidence</span>
+          </div>
+          <div class="aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
+            <img id="disease-latest-img" src="https://placehold.co/640x360/0f172a/10b981?text=Scanned+Crop+Leaf" alt="Latest Scanned Leaf" class="w-full h-full object-cover" />
+          </div>
+          <div>
+            <p class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Detected Condition</p>
+            <h4 id="disease-latest-name" class="text-lg font-extrabold text-amber-400 mt-0.5">Early Blight (Alternaria solani)</h4>
+            <p id="disease-latest-remedy" class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+              Remove infected lower leaves immediately. Avoid overhead watering to keep foliage dry. Apply a copper-based fungicide or neem oil spray every 7 days.
+            </p>
+          </div>
+        </div>
+
+        <!-- Mini Searchable Disease Library (7 cols) -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Crop Disease & Remedy Library</h3>
+            <input type="text" id="disease-search" placeholder="Search disease or remedy..." class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-full sm:w-56" />
+          </div>
+          <div id="disease-library-list" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE & CONFIGURATION
+    // =========================================================================
+    const DISEASE_LIBRARY = [
+      {
+        name: "Early Blight (Alternaria solani)",
+        crop: "Tomato / Potato",
+        confidence: 94,
+        symptoms: "Dark brown concentric rings ('bullseye' spots) on older lower leaves.",
+        remedy: "Prune infected lower leaves. Keep foliage dry by using drip irrigation. Spray copper-based fungicide or organic neem oil every 7 days."
+      },
+      {
+        name: "Powdery Mildew",
+        crop: "Chilli / Cucumber / Grapes",
+        confidence: 91,
+        symptoms: "White powdery fungal patches on upper leaf surfaces and stems.",
+        remedy: "Improve air circulation around plants. Spray a solution of baking soda (1 tsp/L water) + mild soap or wettable sulfur fungicide."
+      },
+      {
+        name: "Leaf Spot (Cercospora)",
+        crop: "Spinach / Pepper / Brinjal",
+        confidence: 88,
+        symptoms: "Small circular tan spots with dark purple or brown borders.",
+        remedy: "Avoid wetting leaves during irrigation. Remove fallen debris and apply chlorothalonil or Trichoderma bio-fungicide."
+      },
+      {
+        name: "Bacterial Wilt",
+        crop: "Tomato / Brinjal",
+        confidence: 86,
+        symptoms: "Sudden wilting of green leaves even when soil moisture is adequate.",
+        remedy: "Remove and destroy affected plants immediately. Rotate crops next season and treat soil with bleaching powder or beneficial bacteria."
+      },
+      {
+        name: "Healthy Crop Leaf",
+        crop: "All Crops",
+        confidence: 98,
+        symptoms: "Uniform vibrant green color with no spots, curling, or fungal growth.",
+        remedy: "No treatment needed. Continue balanced irrigation and scheduled fertigation."
+      }
+    ];
+
+    const state = {
+      demoMode: true,
+      powerOn: true,
+      autoMode: true,
+      camIp: "",
+      espUrl: "",
+      phone: "+91 98765 43210",
+      // Sensors
+      soilMoisture: 54,
+      temp: 28.4,
+      humidity: 62,
+      flowRate: 0.0,
+      totalLiters: 12.4,
+      rainDetected: false,
+      // Actuators
+      waterPump: false,
+      fertPump: false,
+      farmLight: false,
+      lightReason: "GPIO 32 • Auto-ON on Person Detect",
+      // Servo
+      servoAngle: 90,
+      servoDir: 1,
+      autoPan: true,
+      // Recordings & SMS
+      recordings: [],
+      smsLogs: [],
+      activeFilter: "all",
+      // Simulated Camera Scene Overlay
+      camAlertType: null,
+      camAlertUntil: 0,
+    };
+
+    // Load persisted data
+    try {
+      const savedRecs = JSON.parse(localStorage.getItem("agrisense_recordings") || "[]");
+      if (Array.isArray(savedRecs)) state.recordings = savedRecs;
+      const savedCfg = JSON.parse(localStorage.getItem("agrisense_config") || "{}");
+      if (savedCfg.camIp) state.camIp = savedCfg.camIp;
+      if (savedCfg.espUrl) state.espUrl = savedCfg.espUrl;
+      if (savedCfg.phone) state.phone = savedCfg.phone;
+      if (typeof savedCfg.demoMode === "boolean") state.demoMode = savedCfg.demoMode;
+    } catch (e) { /* ignore storage errors */ }
+
+    // =========================================================================
+    // AUDIO BUZZER (Tone.js) & TOASTS
+    // =========================================================================
+    async function playBuzzer(beeps = 3) {
+      const icon = document.getElementById("buzzer-icon");
+      icon.classList.add("buzzer-active");
+      setTimeout(() => icon.classList.remove("buzzer-active"), beeps * 260);
+      try {
+        await Tone.start();
+        const synth = new Tone.Synth({ oscillator: { type: "square" } }).toDestination();
+        synth.volume.value = -10;
+        const now = Tone.now();
+        for (let i = 0; i < beeps; i++) {
+          synth.triggerAttackRelease("A5", "0.12", now + i * 0.22);
+        }
+      } catch (e) { /* silent fallback */ }
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const colors = {
+        info: "bg-slate-800 border-slate-700 text-slate-100",
+        success: "bg-emerald-900/90 border-emerald-500/50 text-emerald-100",
+        warning: "bg-amber-900/90 border-amber-500/50 text-amber-100",
+        danger: "bg-rose-900/90 border-rose-500/50 text-rose-100"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(8px)";
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    // =========================================================================
+    // SMS LOGGING & RECORDINGS STORAGE
+    // =========================================================================
+    function logSMS(text, category = "system") {
+      const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.smsLogs.unshift({ text, category, time, phone: state.phone });
+      if (state.smsLogs.length > 30) state.smsLogs.pop();
+      renderSmsLogs();
+    }
+
+    function saveRecording(tag, note, dataUrl) {
+      const entry = {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        tag,
+        note,
+        time: new Date().toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        img: dataUrl
+      };
+      state.recordings.unshift(entry);
+      if (state.recordings.length > 24) state.recordings.pop();
+      try {
+        localStorage.setItem("agrisense_recordings", JSON.stringify(state.recordings));
+      } catch (e) {
+        showToast("Storage full — older recordings may not persist.", "warning");
+      }
+      renderRecordings();
+    }
+
+    function deleteRecording(id) {
+      state.recordings = state.recordings.filter(r => r.id !== id);
+      localStorage.setItem("agrisense_recordings", JSON.stringify(state.recordings));
+      renderRecordings();
+    }
+
+    function captureSnapshotDataUrl() {
+      const canvas = document.getElementById("cam-canvas");
+      return canvas.toDataURL("image/jpeg", 0.8);
+    }
+
+    // =========================================================================
+    // HARDWARE COMMAND HELPERS (ESP32-CAM /alert & /servo)
+    // =========================================================================
+    async function sendCamAlert(type) {
+      if (!state.demoMode && state.camIp) {
+        try {
+          await fetch(`http://${state.camIp}/alert?type=${encodeURIComponent(type)}`);
+        } catch (e) {
+          showToast(`Could not reach ESP32-CAM at ${state.camIp}`, "warning");
+        }
+      }
+    }
+
+    async function sendServoAngle(angle) {
+      if (!state.demoMode && state.camIp) {
+        try {
+          fetch(`http://${state.camIp}/servo?angle=${angle}`).catch(() => {});
+        } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // ACTUATOR ACTIONS
+    // =========================================================================
+    function setWaterPump(on, reason = "Manual dashboard toggle") {
+      if (!state.powerOn && on) return showToast("12V Power Rail is OFF!", "warning");
+      if (state.waterPump === on) return;
+      state.waterPump = on;
+      document.getElementById("toggle-water-pump").checked = on;
+      logSMS(`Water Pump ${on ? "ON" : "OFF"} | ${reason}`, "pump");
+      showToast(`Water Pump turned ${on ? "ON" : "OFF"}`, on ? "success" : "info");
+      updateUI();
+    }
+
+    function setFertPump(on, reason = "Manual dashboard toggle") {
+      if (!state.powerOn && on) return showToast("12V Power Rail is OFF!", "warning");
+      if (state.fertPump === on) return;
+      state.fertPump = on;
+      document.getElementById("toggle-fert-pump").checked = on;
+      logSMS(`Fertilizer Pump ${on ? "ON" : "OFF"} | ${reason}`, "pump");
+      showToast(`Fertilizer Pump turned ${on ? "ON" : "OFF"}`, on ? "success" : "info");
+      updateUI();
+    }
+
+    function setFarmLight(on, reason = "Manual switch") {
+      if (!state.powerOn && on) return showToast("12V Power Rail is OFF!", "warning");
+      state.farmLight = on;
+      state.lightReason = reason;
+      document.getElementById("toggle-light").checked = on;
+      updateUI();
+    }
+
+    function triggerPersonDetection() {
+      state.camAlertType = "PERSON";
+      state.camAlertUntil = Date.now() + 5000;
+      setFarmLight(true, "AUTO-ON: Person detected in cam!");
+      playBuzzer(3);
+      sendCamAlert("PERSON");
+      logSMS("Alert: Person detected in farm! 12V Farm Light turned ON.", "security");
+      showToast("Person Detected! 12V Light ON & Recording Saved.", "warning");
+      drawCameraCanvas();
+      const img = captureSnapshotDataUrl();
+      saveRecording("person", "Person detected on camera — 12V Farm Light automatically switched ON, buzzer triggered.", img);
+      showDetectionBanner("ALERT: Person Detected! 12V Farm Light Turned ON.");
+    }
+
+    function triggerAnimalDetection() {
+      state.camAlertType = "ANIMAL";
+      state.camAlertUntil = Date.now() + 5000;
+      playBuzzer(4);
+      sendCamAlert("ANIMAL");
+      logSMS("Alert: Animal detected in the farm! Buzzer activated.", "security");
+      showToast("Animal Detected! Buzzer Activated & Recording Saved.", "danger");
+      drawCameraCanvas();
+      const img = captureSnapshotDataUrl();
+      saveRecording("animal", "Animal intrusion detected in farm perimeter — buzzer alarm triggered.", img);
+      showDetectionBanner("ALERT: Animal Intrusion Detected! Buzzer Triggered.");
+    }
+
+    function triggerDiseaseScan() {
+      const sample = DISEASE_LIBRARY[Math.floor(Math.random() * (DISEASE_LIBRARY.length - 1))];
+      state.camAlertType = "DISEASE";
+      state.camAlertUntil = Date.now() + 4500;
+      drawCameraCanvas();
+      const img = captureSnapshotDataUrl();
+
+      document.getElementById("disease-latest-img").src = img;
+      document.getElementById("disease-latest-name").textContent = sample.name;
+      document.getElementById("disease-confidence").textContent = `${sample.confidence}% Confidence`;
+      document.getElementById("disease-latest-remedy").textContent = sample.remedy;
+
+      sendCamAlert(`DISEASE:${sample.name}`);
+      logSMS(`Disease Detected: ${sample.name}. Check dashboard for remedy.`, "disease");
+      showToast(`Leaf Scan Complete: ${sample.name}`, "warning");
+      saveRecording("disease", `Leaf diagnosis: ${sample.name} (${sample.confidence}%). Remedy logged.`, img);
+      showDetectionBanner(`DISEASE DETECTED: ${sample.name}`);
+    }
+
+    function showDetectionBanner(text) {
+      const banner = document.getElementById("detection-banner");
+      document.getElementById("detection-banner-text").textContent = text;
+      banner.classList.remove("hidden");
+      setTimeout(() => banner.classList.add("hidden"), 4800);
+    }
+
+    // =========================================================================
+    // UI RENDERING
+    // =========================================================================
+    function updateUI() {
+      // Sensor Values
+      document.getElementById("val-soil").textContent = Math.round(state.soilMoisture);
+      document.getElementById("bar-soil").style.width = `${state.soilMoisture}%`;
+      const soilBadge = document.getElementById("soil-badge");
+      if (state.soilMoisture < 35) {
+        soilBadge.textContent = "Dry";
+        soilBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-500/15 text-rose-400";
+      } else if (state.soilMoisture > 75) {
+        soilBadge.textContent = "Wet";
+        soilBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-sky-500/15 text-sky-400";
+      } else {
+        soilBadge.textContent = "Optimal";
+        soilBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400";
+      }
+
+      document.getElementById("val-temp").textContent = state.temp.toFixed(1);
+      document.getElementById("val-hum").textContent = Math.round(state.humidity);
+      document.getElementById("bar-temp").style.width = `${Math.min(100, (state.temp / 50) * 100)}%`;
+
+      document.getElementById("val-flow").textContent = state.flowRate.toFixed(1);
+      document.getElementById("val-total-liters").textContent = state.totalLiters.toFixed(1);
+      document.getElementById("bar-flow").style.width = `${Math.min(100, (state.flowRate / 12) * 100)}%`;
+
+      // Rain UI
+      const rainBox = document.getElementById("rain-icon-box");
+      if (state.rainDetected) {
+        document.getElementById("val-rain").textContent = "Rain Detected";
+        document.getElementById("rain-subtext").textContent = "Pumps locked OFF for safety";
+        rainBox.className = "w-11 h-11 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0";
+      } else {
+        document.getElementById("val-rain").textContent = "Clear";
+        document.getElementById("rain-subtext").textContent = "Auto-irrigation ready";
+        rainBox.className = "w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0";
+      }
+
+      // 16x2 LCD Preview
+      const l1 = `Moist:${String(Math.round(state.soilMoisture)).padStart(2, " ")}% ${state.rainDetected ? "RAIN" : "DRY "}`.padEnd(16, " ");
+      const l2 = `T:${state.temp.toFixed(1)}C F:${state.flowRate.toFixed(1)}L/m`.padEnd(16, " ");
+      document.getElementById("lcd-line-1").textContent = l1;
+      document.getElementById("lcd-line-2").textContent = l2;
+
+      // Actuator Badges
+      const wBadge = document.getElementById("water-pump-badge");
+      const wIcon = document.getElementById("water-pump-icon");
+      wBadge.textContent = state.waterPump ? "ON" : "OFF";
+      wBadge.className = state.waterPump ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400" : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400";
+      wIcon.className = state.waterPump ? "w-11 h-11 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center" : "w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center";
+
+      const fBadge = document.getElementById("fert-pump-badge");
+      const fIcon = document.getElementById("fert-pump-icon");
+      fBadge.textContent = state.fertPump ? "ON" : "OFF";
+      fBadge.className = state.fertPump ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400" : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400";
+      fIcon.className = state.fertPump ? "w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center" : "w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center";
+
+      const lBadge = document.getElementById("light-badge");
+      const lIcon = document.getElementById("light-icon");
+      const lCard = document.getElementById("light-card");
+      const lOverlay = document.getElementById("cam-light-overlay");
+      lBadge.textContent = state.farmLight ? "ON" : "OFF";
+      document.getElementById("light-reason").textContent = state.lightReason;
+      if (state.farmLight) {
+        lBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300";
+        lIcon.className = "w-11 h-11 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shadow-lg shadow-amber-500/20";
+        lCard.classList.add("border-amber-500/40");
+        lOverlay.classList.remove("hidden");
+      } else {
+        lBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400";
+        lIcon.className = "w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center";
+        lCard.classList.remove("border-amber-500/40");
+        lOverlay.classList.add("hidden");
+      }
+
+      // Header mode pill
+      const modePill = document.getElementById("mode-pill");
+      const camBadge = document.getElementById("cam-source-badge");
+      if (state.demoMode || !state.camIp) {
+        modePill.textContent = "Demo Mode";
+        modePill.className = "px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30";
+        camBadge.textContent = "SIMULATED";
+        document.getElementById("cam-canvas").classList.remove("hidden");
+        document.getElementById("cam-stream-img").classList.add("hidden");
+      } else {
+        modePill.textContent = "Live Hardware";
+        modePill.className = "px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+        camBadge.textContent = state.camIp;
+        document.getElementById("cam-canvas").classList.add("hidden");
+        const streamImg = document.getElementById("cam-stream-img");
+        streamImg.classList.remove("hidden");
+        const targetUrl = `http://${state.camIp}/stream`;
+        if (streamImg.src !== targetUrl) streamImg.src = targetUrl;
+      }
+
+      // Power rail button
+      document.getElementById("power-status-label").textContent = state.powerOn ? "12V Rail: ON" : "12V Rail: OFF";
+      document.getElementById("power-toggle-btn").className = state.powerOn
+        ? "flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs font-semibold text-emerald-400 transition"
+        : "flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800 text-xs font-semibold text-rose-400 transition";
+    }
+
+    function renderRecordings() {
+      const grid = document.getElementById("recordings-grid");
+      document.getElementById("storage-counter").textContent = `Saved: ${state.recordings.length} entries`;
+      const filtered = state.activeFilter === "all"
+        ? state.recordings
+        : state.recordings.filter(r => r.tag === state.activeFilter);
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 px-4 rounded-xl bg-slate-950/50 border border-dashed border-slate-800 text-xs text-slate-500">No saved recordings for this filter yet. Click <strong>Person Alert</strong>, <strong>Animal Alert</strong>, or <strong>Scan Leaf</strong> to capture one.</div>`;
+        return;
+      }
+
+      const tagStyles = {
+        person: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+        animal: "bg-rose-500/20 text-rose-300 border-rose-500/30",
+        disease: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+        snapshot: "bg-sky-500/20 text-sky-300 border-sky-500/30"
+      };
+
+      grid.innerHTML = filtered.map(r => `
+        <div class="rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex flex-col">
+          <div class="relative aspect-video bg-black cursor-pointer group" onclick="openPreview(${r.id})">
+            <img src="${r.img}" alt="${r.tag}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${tagStyles[r.tag] || tagStyles.snapshot}">${r.tag}</span>
+          </div>
+          <div class="p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-[11px] font-mono text-slate-400 truncate">${r.time}</p>
+              <p class="text-xs text-slate-200 truncate">${r.note}</p>
+            </div>
+            <button onclick="deleteRecording(${r.id})" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 shrink-0" title="Delete">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openPreview(id) {
+      const r = state.recordings.find(x => x.id === id);
+      if (!r) return;
+      document.getElementById("preview-img").src = r.img;
+      document.getElementById("preview-time").textContent = r.time;
+      document.getElementById("preview-note").textContent = r.note;
+      const badge = document.getElementById("preview-badge");
+      badge.textContent = r.tag;
+      badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-300";
+      document.getElementById("preview-modal").classList.remove("hidden");
+      document.getElementById("preview-modal").classList.add("flex");
+    }
+
+    function renderSmsLogs() {
+      const list = document.getElementById("sms-log-list");
+      if (state.smsLogs.length === 0) {
+        list.innerHTML = `<div class="text-center py-8 text-xs text-slate-500 rounded-xl bg-slate-950/50 border border-dashed border-slate-800">No SMS alerts sent yet.</div>`;
+        return;
+      }
+      const badgeColor = {
+        pump: "text-sky-400 bg-sky-500/10",
+        security: "text-amber-400 bg-amber-500/10",
+        disease: "text-emerald-400 bg-emerald-500/10",
+        system: "text-slate-300 bg-slate-800"
+      };
+      list.innerHTML = state.smsLogs.map(log => `
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeColor[log.category] || badgeColor.system}">${log.category}</span>
+            <span class="font-mono text-[10px] text-slate-500">${log.time} • ${log.phone}</span>
+          </div>
+          <p class="text-slate-200 leading-snug">${log.text}</p>
+        </div>
+      `).join("");
+    }
+
+    function renderDiseaseLibrary(query = "") {
+      const list = document.getElementById("disease-library-list");
+      const q = query.trim().toLowerCase();
+      const items = DISEASE_LIBRARY.filter(d =>
+        d.name.toLowerCase().includes(q) || d.crop.toLowerCase().includes(q) || d.remedy.toLowerCase().includes(q)
+      );
+      list.innerHTML = items.map(d => `
+        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-white">${d.name}</h4>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-emerald-400">${d.crop}</span>
+          </div>
+          <p class="text-[11px] text-amber-300/90"><strong>Symptoms:</strong> ${d.symptoms}</p>
+          <p class="text-xs text-slate-300 leading-relaxed"><strong>Remedy:</strong> ${d.remedy}</p>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // SIMULATED ESP32-CAM CANVAS
+    // =========================================================================
+    function drawCameraCanvas() {
+      const canvas = document.getElementById("cam-canvas");
+      const w = canvas.clientWidth || 640;
+      const h = canvas.clientHeight || 360;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d");
+
+      // Sky gradient (warms when 12V Farm Light is ON)
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+      sky.addColorStop(0, state.farmLight ? "#1e293b" : "#0b1120");
+      sky.addColorStop(1, state.farmLight ? "#3f3f46" : "#0f172a");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Pan offset based on SG90 servo angle
+      const panOffset = (state.servoAngle - 90) * 1.4;
+
+      // Ground / Farm Field
+      ctx.fillStyle = state.rainDetected ? "#0b2920" : "#0d3527";
+      ctx.fillRect(0, h * 0.56, w, h * 0.44);
+
+      // Crop rows (perspective lines shifting with servo)
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 3;
+      for (let i = -4; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(w / 2 + i * 28 - panOffset * 0.5, h * 0.56);
+        ctx.lineTo(w / 2 + i * 115 - panOffset * 1.3, h);
+        ctx.stroke();
+      }
+
+      // 12V Farm Light Glow
+      if (state.farmLight) {
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.2, 10, w * 0.5, h * 0.5, w * 0.55);
+        glow.addColorStop(0, "rgba(251, 191, 36, 0.35)");
+        glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Rain streaks
+      if (state.rainDetected) {
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.5)";
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 45; i++) {
+          const rx = (Math.random() * w);
+          const ry = (Math.random() * h);
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 6, ry + 18);
+          ctx.stroke();
+        }
+      }
+
+      // Simulated detection bounding box
+      if (state.camAlertType && Date.now() < state.camAlertUntil) {
+        const bx = w * 0.38;
+        const by = h * 0.28;
+        const bw = w * 0.24;
+        const bh = h * 0.48;
+        ctx.strokeStyle = state.camAlertType === "PERSON" ? "#fbbf24" : (state.camAlertType === "ANIMAL" ? "#f43f5e" : "#10b981");
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillRect(bx, by - 22, 145, 22);
+        ctx.fillStyle = "#0b1120";
+        ctx.font = "bold 12px Inter, sans-serif";
+        ctx.fillText(`${state.camAlertType} DETECTED`, bx + 8, by - 7);
+      } else {
+        state.camAlertType = null;
+      }
+
+      // Subtle crosshair
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 14, h / 2);
+      ctx.lineTo(w / 2 + 14, h / 2);
+      ctx.moveTo(w / 2, h / 2 - 14);
+      ctx.lineTo(w / 2, h / 2 + 14);
+      ctx.stroke();
+    }
+
+    // =========================================================================
+    // MAIN SIMULATION LOOP (Every 1 second)
+    // =========================================================================
+    setInterval(() => {
+      document.getElementById("cam-timestamp").textContent = new Date().toLocaleTimeString();
+
+      if (state.powerOn && state.demoMode) {
+        // Gentle environmental drift
+        state.temp = Math.max(18, Math.min(42, state.temp + (Math.random() - 0.5) * 0.2));
+        state.humidity = Math.max(30, Math.min(95, state.humidity + (Math.random() - 0.5) * 0.5));
+
+        if (state.waterPump && !state.rainDetected) {
+          state.flowRate = 6.2 + (Math.random() - 0.5) * 0.6;
+          state.totalLiters += state.flowRate / 60;
+          state.soilMoisture = Math.min(95, state.soilMoisture + 0.8);
+        } else {
+          state.flowRate = 0.0;
+          state.soilMoisture = Math.max(15, state.soilMoisture - 0.15);
+        }
+
+        // Auto irrigation logic
+        if (state.autoMode && !state.rainDetected) {
+          if (state.soilMoisture < 35 && !state.waterPump) {
+            setWaterPump(true, `Auto: Soil Moisture Low (${Math.round(state.soilMoisture)}%)`);
+          } else if (state.soilMoisture >= 75 && state.waterPump) {
+            setWaterPump(false, `Auto: Soil Moisture Sufficient (${Math.round(state.soilMoisture)}%)`);
+          }
+        }
+      }
+
+      // Auto-pan servo
+      if (state.autoPan && state.powerOn) {
+        state.servoAngle += state.servoDir * 3;
+        if (state.servoAngle >= 180 || state.servoAngle <= 0) state.servoDir *= -1;
+        document.getElementById("servo-slider").value = state.servoAngle;
+        document.getElementById("servo-angle-label").textContent = `${state.servoAngle}°`;
+        document.getElementById("cam-servo-readout").textContent = `Pan: ${state.servoAngle}°`;
+      }
+
+      updateUI();
+      if (state.demoMode || !state.camIp) drawCameraCanvas();
+    }, 1000);
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.getElementById("power-toggle-btn").addEventListener("click", () => {
+      state.powerOn = !state.powerOn;
+      if (!state.powerOn) {
+        state.waterPump = false;
+        state.fertPump = false;
+        state.farmLight = false;
+        document.getElementById("toggle-water-pump").checked = false;
+        document.getElementById("toggle-fert-pump").checked = false;
+        document.getElementById("toggle-light").checked = false;
+        showToast("12V Power Rail switched OFF", "warning");
+      } else {
+        showToast("12V Power Rail restored ON", "success");
+      }
+      updateUI();
+    });
+
+    document.getElementById("emergency-stop-btn").addEventListener("click", () => {
+      state.autoMode = false;
+      state.waterPump = false;
+      state.fertPump = false;
+      state.farmLight = false;
+      document.getElementById("toggle-water-pump").checked = false;
+      document.getElementById("toggle-fert-pump").checked = false;
+      document.getElementById("toggle-light").checked = false;
+      document.getElementById("mode-manual-btn").click();
+      logSMS("EMERGENCY STOP triggered from dashboard. All pumps & light OFF.", "system");
+      showToast("E-STOP: All actuators halted!", "danger");
+      updateUI();
+    });
+
+    document.getElementById("toggle-water-pump").addEventListener("change", (e) => setWaterPump(e.target.checked));
+    document.getElementById("toggle-fert-pump").addEventListener("change", (e) => setFertPump(e.target.checked));
+    document.getElementById("toggle-light").addEventListener("change", (e) => setFarmLight(e.target.checked, e.target.checked ? "Manual ON via dashboard" : "GPIO 32 • Auto-ON on Person Detect"));
+
+    document.getElementById("mode-auto-btn").addEventListener("click", () => {
+      state.autoMode = true;
+      document.getElementById("mode-auto-btn").className = "px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white transition";
+      document.getElementById("mode-manual-btn").className = "px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+      showToast("Switched to AUTO irrigation mode", "success");
+    });
+    document.getElementById("mode-manual-btn").addEventListener("click", () => {
+      state.autoMode = false;
+      document.getElementById("mode-manual-btn").className = "px-3 py-1 rounded-lg text-xs font-bold bg-amber-600 text-white transition";
+      document.getElementById("mode-auto-btn").className = "px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+      showToast("Switched to MANUAL control mode", "info");
+    });
+
+    document.getElementById("toggle-rain-sim").addEventListener("click", () => {
+      state.rainDetected = !state.rainDetected;
+      if (state.rainDetected) {
+        if (state.waterPump) setWaterPump(false, "Rain Detected");
+        if (state.fertPump) setFertPump(false, "Rain Detected");
+        logSMS("Alert: Rain detected in the farm! Pumps locked OFF.", "system");
+        showToast("Rain Detected — Pumps turned OFF", "warning");
+      } else {
+        showToast("Weather Clear — Auto-irrigation resumed", "success");
+      }
+      updateUI();
+    });
+
+    document.getElementById("servo-slider").addEventListener("input", (e) => {
+      state.autoPan = false;
+      document.getElementById("auto-pan-toggle").checked = false;
+      state.servoAngle = Number(e.target.value);
+      document.getElementById("servo-angle-label").textContent = `${state.servoAngle}°`;
+      document.getElementById("cam-servo-readout").textContent = `Pan: ${state.servoAngle}°`;
+      sendServoAngle(state.servoAngle);
+      drawCameraCanvas();
+    });
+    document.getElementById("auto-pan-toggle").addEventListener("change", (e) => {
+      state.autoPan = e.target.checked;
+    });
+
+    document.getElementById("btn-test-buzzer").addEventListener("click", () => {
+      playBuzzer(2);
+      showToast("Buzzer test triggered (GPIO 33)", "info");
+    });
+
+    document.getElementById("btn-capture").addEventListener("click", () => {
+      drawCameraCanvas();
+      saveRecording("snapshot", "Manual snapshot captured from dashboard.", captureSnapshotDataUrl());
+      showToast("Snapshot saved to recordings!", "success");
+    });
+    document.getElementById("btn-sim-person").addEventListener("click", triggerPersonDetection);
+    document.getElementById("btn-sim-animal").addEventListener("click", triggerAnimalDetection);
+    document.getElementById("btn-sim-disease").addEventListener("click", triggerDiseaseScan);
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.className = "tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition";
+        });
+        btn.className = "tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white transition";
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-recordings").classList.toggle("hidden", tab !== "recordings");
+        document.getElementById("tab-disease").classList.toggle("hidden", tab !== "disease");
+      });
+    });
+
+    // Filters
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.activeFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach(b => {
+          b.className = "filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-400 hover:text-white";
+        });
+        btn.className = "filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-700 text-white";
+        renderRecordings();
+      });
+    });
+
+    document.getElementById("clear-sms-btn").addEventListener("click", () => {
+      state.smsLogs = [];
+      renderSmsLogs();
+    });
+
+    document.getElementById("disease-search").addEventListener("input", (e) => renderDiseaseLibrary(e.target.value));
+
+    // Settings Modal
+    const settingsModal = document.getElementById("settings-modal");
+    document.getElementById("open-settings-btn").addEventListener("click", () => {
+      document.getElementById("cfg-demo-mode").checked = state.demoMode;
+      document.getElementById("cfg-cam-ip").value = state.camIp;
+      document.getElementById("cfg-esp-url").value = state.espUrl;
+      document.getElementById("cfg-phone").value = state.phone;
+      settingsModal.classList.remove("hidden");
+      settingsModal.classList.add("flex");
+    });
+    const closeSettings = () => {
+      settingsModal.classList.add("hidden");
+      settingsModal.classList.remove("flex");
+    };
+    document.getElementById("close-settings-btn").addEventListener("click", closeSettings);
+    document.getElementById("cancel-settings-btn").addEventListener("click", closeSettings);
+    document.getElementById("save-settings-btn").addEventListener("click", () => {
+      state.demoMode = document.getElementById("cfg-demo-mode").checked;
+      state.camIp = document.getElementById("cfg-cam-ip").value.trim();
+      state.espUrl = document.getElementById("cfg-esp-url").value.trim();
+      state.phone = document.getElementById("cfg-phone").value.trim() || "+91 98765 43210";
+      localStorage.setItem("agrisense_config", JSON.stringify({
+        demoMode: state.demoMode,
+        camIp: state.camIp,
+        espUrl: state.espUrl,
+        phone: state.phone
+      }));
+      closeSettings();
+      showToast("Connection settings saved!", "success");
+      updateUI();
+    });
+
+    // Preview Modal Close
+    document.getElementById("close-preview-btn").addEventListener("click", () => {
+      document.getElementById("preview-modal").classList.add("hidden");
+      document.getElementById("preview-modal").classList.remove("flex");
+    });
+
+    // Initial Boot
+    logSMS("System initialized. Dual ESP32 + ESP32-CAM ready.", "system");
+    renderDiseaseLibrary();
+    renderRecordings();
+    updateUI();
+    drawCameraCanvas();
+  </script>
+</body>
+</html>
